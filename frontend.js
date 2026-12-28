@@ -139,38 +139,66 @@ var css = `
 @media(pointer:coarse){.lsq button{min-height:42px}.lsq .chips button{min-height:36px}.lsq .sq{width:39px}.lsq .control{font-size:16px}.lsq .auto button{min-height:38px}}
 `;
 var quickCss = `
-/* Compact, keyboard-safe mobile picker. Never contributes to the input safe zone. */
+/* InputArea also assigns position:relative to every direct child. Keep
+   this overlay out of its flex layout regardless of stylesheet order. */
 [data-component="InputArea"][data-lsq-open]{z-index:36!important}
 [data-component="ChatView"]:has([data-lsq-open]) [data-component="ScrollToBottom"]{visibility:hidden!important}
-.lsq.lq-panel{position:absolute;bottom:calc(100% + 7px);inset-inline:0;z-index:44;display:flex;flex-direction:column;min-height:0;overflow:hidden;isolation:isolate;border-radius:12px;border:1px solid var(--q-edge);background:var(--lumiverse-bg-opaque,var(--lumiverse-bg-elevated,#25232e));color:var(--lumiverse-text,#f8f7fc);box-shadow:0 5px 18px #0d0c1c29;line-height:1.28;letter-spacing:-.02em;animation:lq-show .14s ease-out}
-@keyframes lq-show{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.lsq.lq-panel{animation:none}}
-.lsq.lq-panel button{touch-action:manipulation;min-height:36px;font-size:13px;padding:0 8px;line-height:1.3;box-sizing:border-box}
-.lsq.lq-panel .lq-head,.lsq.lq-panel .lq-foot{flex:none;display:flex;align-items:center;padding:0 6px;gap:2px}
-.lsq.lq-panel .lq-head{border-bottom:1px solid var(--q-edge)}
-.lsq.lq-panel .lq-tab{font-size:13px;font-weight:600;color:var(--q-dim);border:0;border-radius:0;min-height:38px}
-.lsq.lq-panel .lq-tab[aria-pressed=true]{box-shadow:inset 0 -2px currentColor;color:inherit;font-weight:800}
-.lsq.lq-panel .lq-manage{margin-left:auto;color:var(--q-accent);font-weight:650;font-size:12px}
-.lsq.lq-panel .lq-x{font-size:20px;color:var(--q-dim);width:36px}
-.lsq.lq-panel .lq-rows{overflow-y:auto;overflow-x:hidden;min-height:0;scrollbar-width:thin;overscroll-behavior:contain;touch-action:pan-y}
-.lsq.lq-panel .lq-entry{display:flex;align-items:center;padding:0 4px}
-.lsq.lq-panel .lq-pick{flex:1 1 0;flex-direction:column;align-items:stretch;text-align:left;gap:2px;padding:6px 9px;min-height:51px;touch-action:pan-y}
-.lsq.lq-panel .lq-name{display:flex;align-items:center;gap:5px}
-.lsq.lq-panel .lq-name strong,.lsq.lq-panel .lq-note,.lsq.lq-panel .lq-count{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-component="InputArea"][data-lsq-open]>.lsq.lq-panel{
+ position:absolute!important;top:auto!important;bottom:calc(100% + 7px)!important;
+ inset-inline:0;z-index:44;display:flex;flex-direction:column;min-height:0;
+ width:auto;max-width:520px;margin:0;overflow:hidden;isolation:isolate;container-type:inline-size;
+ border-radius:16px;border:1px solid var(--q-edge);
+ background:var(--lumiverse-bg-opaque,var(--lumiverse-bg-elevated,#25232e));color:var(--lumiverse-text,#f8f7fc);
+ box-shadow:0 6px 22px #0d0c1c26;line-height:1.3;letter-spacing:-.02em;
+ animation:lq-show .13s ease-out
+}
+@keyframes lq-show{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.lsq.lq-panel{animation:none!important}}
+.lsq.lq-panel button{touch-action:manipulation;min-height:40px;font-size:13px;padding:0 9px;line-height:1.3;box-sizing:border-box;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.lsq.lq-panel .lq-head{flex:none;display:flex;align-items:center;padding:0 5px;gap:1px;border-bottom:1px solid var(--q-edge)}
+.lsq.lq-panel .lq-tab{font-weight:600;color:var(--q-dim);border:0;border-radius:0}
+.lsq.lq-panel .lq-tab[aria-pressed=true]{box-shadow:inset 0 -2px var(--q-accent);color:inherit;font-weight:750}
+.lsq.lq-panel .lq-manage{margin-left:auto;color:var(--q-dim);font-weight:600}
+.lsq.lq-panel .lq-add{gap:2px;color:var(--q-accent);font-weight:700}
+.lsq.lq-panel .lq-x{font-size:20px;color:var(--q-dim);width:40px}
+.lsq.lq-panel .lq-rows{overflow-y:auto;overflow-x:hidden;min-height:0;scrollbar-width:thin;overscroll-behavior:contain;touch-action:pan-y;padding:3px 0}
+.lsq.lq-panel .lq-entry{display:flex;align-items:center;padding:0 5px;min-height:51px}
+.lsq.lq-panel .lq-pick{flex:1 1 0;flex-direction:column;align-items:stretch;text-align:left;gap:2px;padding:5px 9px;min-height:51px;touch-action:pan-y}
+.lsq.lq-panel .lq-name,.lsq.lq-panel .lq-ask{display:flex;align-items:center;gap:5px}
+.lsq.lq-panel .lq-name strong,.lsq.lq-panel .lq-note,.lsq.lq-panel .lq-ask strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lsq.lq-panel .lq-name strong{font-size:14px;font-weight:700}
 .lsq.lq-panel .lq-name small{flex:none;color:var(--q-accent);font-size:10px}
-.lsq.lq-panel .lq-name svg{width:12px;height:12px;color:#e6ab4a}
-.lsq.lq-panel .lq-more{width:40px;min-height:44px;font-size:20px;color:var(--q-dim);touch-action:pan-y}
-.lsq.lq-panel .lq-note,.lsq.lq-panel .lq-count{color:color-mix(in srgb,currentColor 72%,transparent);font-size:11.5px;font-weight:400}
-.lsq.lq-panel .lq-foot{justify-content:space-between;border-top:1px solid var(--q-edge);padding-left:14px}
-.lsq.lq-panel .lq-add{color:var(--q-accent);font-size:12px}
+.lsq.lq-panel .lq-name svg{width:12px;height:12px;color:var(--lumiverse-warning,#d79931)}
+.lsq.lq-panel .lq-more{width:44px;min-height:44px;font-size:21px;color:var(--q-dim);touch-action:pan-y}
+.lsq.lq-panel .lq-more[aria-expanded=true]{background:var(--q-soft);color:var(--q-accent)}
+.lsq.lq-panel .lq-note{color:color-mix(in srgb,currentColor 73%,transparent);font-size:12px;font-weight:400}
+.lsq.lq-panel .lq-actions{display:flex;gap:4px;align-items:center;margin-inline:3px}
+.lsq.lq-panel .lq-actions button,.lsq.lq-panel .lq-confirm,.lsq.lq-panel .lq-cancel{font-weight:650;min-width:50px;gap:4px}
+.lsq.lq-panel .lq-actions svg{width:14px;height:14px}
+.lsq.lq-panel .lq-edit{color:var(--q-accent);background:var(--q-soft)}
+.lsq.lq-panel :is(.lq-remove,.lq-confirm){color:var(--lumiverse-danger,#f57780);background:color-mix(in srgb,currentColor 12%,transparent)}
+.lsq.lq-panel .lq-ask{padding-left:9px;flex:1;font-size:13px}
+.lsq.lq-panel .lq-ask span{flex:none}
+.lsq.lq-panel .lq-cancel{min-width:76px}
 .lsq.lq-panel .lq-empty{padding:16px 12px;font-size:12px;text-align:center;color:var(--q-dim)}
-.lsq.lq-panel[data-lq-small] .lq-foot,.lsq.lq-panel[data-lq-small] .lq-note{display:none}
-.lsq.lq-panel[data-lq-small] .lq-pick{min-height:40px}
-@media(max-width:768px),(pointer:coarse){
- [data-easy-input] .lsq.strip:has([data-lsq-quick]){display:none!important}
- [data-component="InputArea"] .lsq.strip:has([data-lsq-quick]) .auto{display:none!important}
+.lsq.lq-panel .feedback{font-size:12px;overflow:auto;max-height:45%;padding:5px 12px}
+.lsq.lq-panel[data-lq-small] .lq-note{display:none}
+.lsq.lq-panel[data-lq-small] :is(.lq-pick,.lq-entry){min-height:44px}
+.lsq.lq-panel[data-lq-short]{overflow-y:auto;overscroll-behavior:contain}
+.lsq.lq-panel[data-lq-short] .lq-rows{overflow:visible;flex:none}
+@container (max-width:330px){
+ .lsq.lq-panel .lq-actions svg{display:none}
+ .lsq.lq-panel .lq-head button{padding:0 6px}
 }
+@container (max-width:278px){
+ .lsq.lq-panel .lq-head button{padding:0 4px;font-size:12px}
+ .lsq.lq-panel .lq-add{font-size:0!important;gap:0;width:35px}
+ .lsq.lq-panel .lq-name small{display:none}
+ .lsq.lq-panel .lq-ask{display:grid;gap:0}
+}
+@media(hover:none){.lsq.lq-panel :is(.lq-pick,.lq-tab,.lq-more[aria-expanded=false]):hover:not(:active){background:none;color:inherit}}
+[data-easy-input] .lsq.strip:has([data-lsq-quick]){display:none!important}
+[data-component="InputArea"] .lsq.strip:has([data-lsq-quick]) .auto{display:none!important}
 `;
 
 // src/look-style.ts
@@ -1108,9 +1136,13 @@ function setup(ctx) {
         return;
       const keep = v.page === "list", scroll = v.root.scrollTop;
       accept(state);
-      v.page = "list";
-      if (!keep)
-        v.query = "";
+      if (v.page === "quick")
+        feedback(v, "");
+      else {
+        v.page = "list";
+        if (!keep)
+          v.query = "";
+      }
       redraw(note);
       if (keep && scroll > 30)
         v.root.scrollTop = scroll;
@@ -1430,12 +1462,9 @@ function setup(ctx) {
       feedback(v, note);
   }
   let mini = null;
-  function mobileArea(wrap) {
+  function pickerArea(wrap) {
     const area = wrap.closest('[data-component="InputArea"]');
-    const win = wrap.ownerDocument.defaultView;
-    if (!area || !win || !(win.innerWidth <= 768 || win.matchMedia?.("(pointer:coarse)").matches))
-      return null;
-    return area.querySelector('textarea[name="chat-message"]') ? area : null;
+    return area?.querySelector('textarea[name="chat-message"]') ? area : null;
   }
   function hideMini() {
     if (!mini)
@@ -1453,50 +1482,97 @@ function setup(ctx) {
     if (field && field === document.activeElement && e.cancelable)
       e.preventDefault();
   }
-  function miniRows() {
+  function shortcutEntry(m, r) {
+    const entry = box("lq-entry");
+    const go = btn("", () => {
+      if (m.collapse) {
+        m.collapse();
+        return;
+      }
+      hideMini();
+      applyDraft(r);
+    }, "lq-pick", "", "/" + r.alias + " 입력");
+    const title = box("lq-name", el2("strong", "", "/" + r.alias));
+    if (r.pin)
+      title.append(icon("star", true));
+    if (r.scope !== "all")
+      title.append(el2("small", "", labels[r.scope]));
+    go.append(title, el2("span", "lq-note", r.note || modes[r.mode]));
+    const more = btn("⋯", () => {
+      if (m.collapse === collapse) {
+        collapse();
+        return;
+      }
+      m.collapse?.();
+      m.collapse = collapse;
+      more.setAttribute("aria-expanded", "true");
+      const change = btn("수정", () => edit(open(), r), "lq-edit", "edit");
+      const remove = btn("삭제", confirmDelete, "lq-remove", "trash");
+      const actions = box("lq-actions", change, remove);
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", "/" + r.alias + " 작업");
+      entry.replaceChildren(go, actions, more);
+      if (document.activeElement === more)
+        change.focus({ preventScroll: true });
+    }, "lq-more", "", "/" + r.alias + " 더보기");
+    more.setAttribute("aria-expanded", "false");
+    function collapse() {
+      const focused = entry.contains(document.activeElement);
+      more.setAttribute("aria-expanded", "false");
+      m.collapse = null;
+      entry.replaceChildren(go, more);
+      if (focused)
+        more.focus({ preventScroll: true });
+    }
+    function confirmDelete() {
+      if (m !== mini || !list.includes(r) || saving)
+        return;
+      const original = revision, who = current();
+      const ask = box("lq-ask", el2("strong", "", "/" + r.alias), el2("span", "", "삭제할까요?"));
+      const cancel = btn("취소", collapse, "lq-cancel");
+      const yes = btn("삭제", async () => {
+        if (m !== mini || m.collapse !== collapse || saving || revision !== original || current() !== who || !list.includes(r) || !isHere(r))
+          return;
+        yes.disabled = true;
+        await write(m, list.filter((item) => item.id !== r.id), "단축어를 삭제했습니다.");
+        if (yes.isConnected)
+          yes.disabled = false;
+      }, "lq-confirm", "", "/" + r.alias + " 삭제 확인");
+      const focused = entry.contains(document.activeElement);
+      entry.replaceChildren(yes, ask, cancel);
+      if (focused)
+        cancel.focus({ preventScroll: true });
+    }
+    entry.append(go, more);
+    return entry;
+  }
+  function miniRows(reset = false) {
     if (!mini)
       return;
-    const m = mini, { head, rows, foot } = m;
+    const m = mini, { head, rows } = m, scroll = reset ? 0 : rows.scrollTop;
+    m.collapse = null;
     const all = ready && place.chat === current() ? choices() : [];
     const show = all.filter((r) => (!m.pin || r.pin) && (!m.query || key(r.alias).startsWith(key(m.query))));
     const tabs = ["전체", "즐겨찾기"].map((name, i) => {
       const b = btn(name, () => {
         m.pin = !!i;
-        miniRows();
+        miniRows(true);
       }, "lq-tab");
       b.setAttribute("aria-pressed", String(m.pin === !!i));
       return b;
     });
     const manage = btn("관리", () => open(), "lq-manage");
+    const add = btn("추가", () => edit(open()), "lq-add", "add", "단축어 추가");
     const dismiss = btn("×", hideMini, "lq-x", "", "단축어 닫기");
-    head.replaceChildren(...tabs, manage, dismiss);
-    rows.replaceChildren();
-    rows.scrollTop = 0;
-    for (const r of show) {
-      const go = btn("", () => {
-        hideMini();
-        applyDraft(r);
-      }, "lq-pick", "", "/" + r.alias + " 입력");
-      const title = box("lq-name", el2("strong", "", "/" + r.alias));
-      if (r.pin)
-        title.append(icon("star", true));
-      if (r.scope !== "all")
-        title.append(el2("small", "", labels[r.scope]));
-      go.append(title, el2("span", "lq-note", r.note || modes[r.mode]));
-      const more = btn("⋯", () => {
-        const v = open();
-        edit(v, r);
-      }, "lq-more", "", "/" + r.alias + " 편집 및 디자인");
-      rows.append(box("lq-entry", go, more));
-    }
+    head.replaceChildren(...tabs, manage, add, dismiss);
+    rows.replaceChildren(...show.map((r) => shortcutEntry(m, r)));
     if (!show.length)
       rows.append(el2("div", "lq-empty", !ready ? problem || "단축어를 불러오는 중…" : m.query ? "일치하는 단축어가 없습니다." : m.pin ? "관리에서 별을 눌러 추가하세요." : "단축어를 추가해 보세요."));
-    const count = el2("span", "lq-count", m.query ? "/" + m.query : show.length + "개");
-    foot.replaceChildren(count, btn("단축어 추가", () => edit(open()), "lq-add", "add"));
     m.resize();
+    rows.scrollTop = scroll;
   }
   function showMini(wrap, query = null) {
-    const area = mobileArea(wrap);
+    const area = pickerArea(wrap);
     if (!area || dialog || !getState().mounted || !current()) {
       if (query === null)
         open();
@@ -1507,27 +1583,34 @@ function setup(ctx) {
         hideMini();
         return;
       }
+      const changed = mini.query !== query;
       mini.query = query;
       mini.auto = true;
-      mini.pin = false;
-      miniRows();
+      if (changed)
+        mini.pin = false;
+      miniRows(changed);
       return;
     }
     hideMini();
     const win = area.ownerDocument.defaultView, vv = win.visualViewport;
-    const head = box("lq-head"), rows = box("lq-rows"), foot = box("lq-foot");
-    const panel = box("lsq lq-panel", head, rows, foot);
+    const head = box("lq-head"), rows = box("lq-rows"), notice = box("feedback");
+    const panel = box("lsq lq-panel", head, notice, rows);
     panel.setAttribute("role", "group");
     panel.setAttribute("aria-label", "단축어 빠른 선택");
+    const transcript = area.closest('[data-component="ChatView"]')?.querySelector('[data-component="MessageList"]');
     const resize = () => {
-      if (!area.isConnected || !mobileArea(wrap))
+      if (mini?.panel !== panel)
+        return;
+      if (!area.isConnected || pickerArea(wrap) !== area)
         return hideMini();
       const rect = area.getBoundingClientRect();
-      const scale = rect.width / area.offsetWidth || 1;
-      const top = (rect.top - (vv?.offsetTop || 0)) / scale;
-      const room = Math.floor(top - 12);
-      panel.style.maxHeight = Math.max(80, Math.min(286, room > 0 ? room : 286)) + "px";
-      panel.toggleAttribute("data-lq-small", room > 0 && room < 175);
+      const scale = area.offsetWidth && rect.width ? rect.width / area.offsetWidth : 1;
+      const top = Math.max(0, vv?.offsetTop || 0, transcript?.getBoundingClientRect().top || 0);
+      const room = Math.floor((rect.top - top) / scale) - 14;
+      const height = Math.max(0, Math.min(310, room, Math.max(148, Math.floor(room * 0.78))));
+      panel.style.maxHeight = height + "px";
+      panel.toggleAttribute("data-lq-small", height < 173);
+      panel.toggleAttribute("data-lq-short", height < 100);
     };
     const outside = (e) => {
       if (!panel.contains(e.target) && !e.target.closest?.(".ec-bolt,[data-lsq-quick]") && !e.target.matches?.('textarea[name="chat-message"]'))
@@ -1537,7 +1620,10 @@ function setup(ctx) {
       if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented) {
         e.preventDefault();
         e.stopPropagation();
-        hideMini();
+        if (mini?.collapse)
+          mini.collapse();
+        else
+          hideMini();
       }
     };
     panel.addEventListener("pointerdown", holdFocus);
@@ -1546,12 +1632,14 @@ function setup(ctx) {
     area.setAttribute("data-lsq-open", "");
     const ro = win.ResizeObserver ? new win.ResizeObserver(resize) : null;
     ro?.observe(area);
+    if (transcript)
+      ro?.observe(transcript);
     win.addEventListener("resize", resize);
     vv?.addEventListener("resize", resize);
     vv?.addEventListener("scroll", resize);
     document.addEventListener("pointerdown", outside, true);
     document.addEventListener("keydown", esc, true);
-    mini = { area, wrap, panel, head, rows, foot, resize, pin: false, auto: query !== null, query: query || "", off() {
+    mini = { area, wrap, panel, head, rows, root: rows, notice, page: "quick", collapse: null, resize, pin: false, auto: query !== null, query: query || "", off() {
       ro?.disconnect();
       win.removeEventListener("resize", resize);
       vv?.removeEventListener("resize", resize);
@@ -1564,7 +1652,7 @@ function setup(ctx) {
     miniRows();
   }
   function quickOrManage() {
-    const wrap = [...bars].find((b) => b.isConnected && mobileArea(b));
+    const wrap = [...bars].find((b) => b.isConnected && pickerArea(b));
     if (wrap)
       showMini(wrap);
     else
@@ -1584,8 +1672,8 @@ function setup(ctx) {
         continue;
       wrap.lastKey = signature;
       const launch = btn("단축어", () => showMini(wrap), "soft", "bolt");
-      const mobile = mobileArea(wrap);
-      if (mobile) {
+      const area = pickerArea(wrap);
+      if (area) {
         launch.setAttribute("data-lsq-quick", "");
         launch.setAttribute("aria-expanded", String(mini?.wrap === wrap));
         launch.addEventListener("pointerdown", holdFocus);
@@ -1617,7 +1705,7 @@ function setup(ctx) {
           row.append(el2("span", "hint", "일치하는 단축어 없음"));
       }
       wrap.replaceChildren(row, suggestions);
-      if (mobile && prefix && mobile.contains(document.activeElement) && !dialog) {
+      if (area && prefix && area.contains(document.activeElement) && !dialog) {
         if (here.length && (!match || prefix[1] === "" || here.filter((r) => key(r.alias).startsWith(key(prefix[1]))).length > 1))
           showMini(wrap, prefix[1]);
         else if (mini?.wrap === wrap && mini.auto)
