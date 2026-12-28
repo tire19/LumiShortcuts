@@ -138,6 +138,40 @@ var css = `
 .lsq .push{margin-left:auto}
 @media(pointer:coarse){.lsq button{min-height:42px}.lsq .chips button{min-height:36px}.lsq .sq{width:39px}.lsq .control{font-size:16px}.lsq .auto button{min-height:38px}}
 `;
+var quickCss = `
+/* Compact, keyboard-safe mobile picker. Never contributes to the input safe zone. */
+[data-component="InputArea"][data-lsq-open]{z-index:36!important}
+[data-component="ChatView"]:has([data-lsq-open]) [data-component="ScrollToBottom"]{visibility:hidden!important}
+.lsq.lq-panel{position:absolute;bottom:calc(100% + 7px);inset-inline:0;z-index:44;display:flex;flex-direction:column;min-height:0;overflow:hidden;isolation:isolate;border-radius:12px;border:1px solid var(--q-edge);background:var(--lumiverse-bg-opaque,var(--lumiverse-bg-elevated,#25232e));color:var(--lumiverse-text,#f8f7fc);box-shadow:0 5px 18px #0d0c1c29;line-height:1.28;letter-spacing:-.02em;animation:lq-show .14s ease-out}
+@keyframes lq-show{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.lsq.lq-panel{animation:none}}
+.lsq.lq-panel button{touch-action:manipulation;min-height:36px;font-size:13px;padding:0 8px;line-height:1.3;box-sizing:border-box}
+.lsq.lq-panel .lq-head,.lsq.lq-panel .lq-foot{flex:none;display:flex;align-items:center;padding:0 6px;gap:2px}
+.lsq.lq-panel .lq-head{border-bottom:1px solid var(--q-edge)}
+.lsq.lq-panel .lq-tab{font-size:13px;font-weight:600;color:var(--q-dim);border:0;border-radius:0;min-height:38px}
+.lsq.lq-panel .lq-tab[aria-pressed=true]{box-shadow:inset 0 -2px currentColor;color:inherit;font-weight:800}
+.lsq.lq-panel .lq-manage{margin-left:auto;color:var(--q-accent);font-weight:650;font-size:12px}
+.lsq.lq-panel .lq-x{font-size:20px;color:var(--q-dim);width:36px}
+.lsq.lq-panel .lq-rows{overflow-y:auto;overflow-x:hidden;min-height:0;scrollbar-width:thin;overscroll-behavior:contain;touch-action:pan-y}
+.lsq.lq-panel .lq-entry{display:flex;align-items:center;padding:0 4px}
+.lsq.lq-panel .lq-pick{flex:1 1 0;flex-direction:column;align-items:stretch;text-align:left;gap:2px;padding:6px 9px;min-height:51px;touch-action:pan-y}
+.lsq.lq-panel .lq-name{display:flex;align-items:center;gap:5px}
+.lsq.lq-panel .lq-name strong,.lsq.lq-panel .lq-note,.lsq.lq-panel .lq-count{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lsq.lq-panel .lq-name strong{font-size:14px;font-weight:700}
+.lsq.lq-panel .lq-name small{flex:none;color:var(--q-accent);font-size:10px}
+.lsq.lq-panel .lq-name svg{width:12px;height:12px;color:#e6ab4a}
+.lsq.lq-panel .lq-more{width:40px;min-height:44px;font-size:20px;color:var(--q-dim);touch-action:pan-y}
+.lsq.lq-panel .lq-note,.lsq.lq-panel .lq-count{color:color-mix(in srgb,currentColor 72%,transparent);font-size:11.5px;font-weight:400}
+.lsq.lq-panel .lq-foot{justify-content:space-between;border-top:1px solid var(--q-edge);padding-left:14px}
+.lsq.lq-panel .lq-add{color:var(--q-accent);font-size:12px}
+.lsq.lq-panel .lq-empty{padding:16px 12px;font-size:12px;text-align:center;color:var(--q-dim)}
+.lsq.lq-panel[data-lq-small] .lq-foot,.lsq.lq-panel[data-lq-small] .lq-note{display:none}
+.lsq.lq-panel[data-lq-small] .lq-pick{min-height:40px}
+@media(max-width:768px),(pointer:coarse){
+ [data-easy-input] .lsq.strip:has([data-lsq-quick]){display:none!important}
+ [data-component="InputArea"] .lsq.strip:has([data-lsq-quick]) .auto{display:none!important}
+}
+`;
 
 // src/look-style.ts
 var lookStyle = `
@@ -965,7 +999,7 @@ function select(opts, value) {
 var msg = (e) => e?.message || String(e);
 function setup(ctx) {
   const composer = ctx.composer;
-  const removeStyle = ctx.dom.addStyle(css + lookStyle + boardStyle);
+  const removeStyle = ctx.dom.addStyle(css + lookStyle + boardStyle + quickCss);
   let designs = true;
   const id = () => ctx.uuid.v4();
   const cleanups = [];
@@ -1087,6 +1121,7 @@ function setup(ctx) {
     }
   }
   function open() {
+    hideMini();
     if (dialog)
       return dialog.view;
     const modal = ctx.ui.showModal({ title: "LumiShortcuts · 내 단축어", width: 530, maxHeight: 730 });
@@ -1394,6 +1429,147 @@ function setup(ctx) {
     if (note)
       feedback(v, note);
   }
+  let mini = null;
+  function mobileArea(wrap) {
+    const area = wrap.closest('[data-component="InputArea"]');
+    const win = wrap.ownerDocument.defaultView;
+    if (!area || !win || !(win.innerWidth <= 768 || win.matchMedia?.("(pointer:coarse)").matches))
+      return null;
+    return area.querySelector('textarea[name="chat-message"]') ? area : null;
+  }
+  function hideMini() {
+    if (!mini)
+      return;
+    const m = mini;
+    mini = null;
+    m.off();
+    m.panel.remove();
+    m.area.removeAttribute("data-lsq-open");
+    for (const b of m.area.querySelectorAll(".ec-bolt,[data-lsq-quick]"))
+      b.setAttribute("aria-expanded", "false");
+  }
+  function holdFocus(e) {
+    const field = e.currentTarget.closest('[data-component="InputArea"]')?.querySelector('textarea[name="chat-message"]');
+    if (field && field === document.activeElement && e.cancelable)
+      e.preventDefault();
+  }
+  function miniRows() {
+    if (!mini)
+      return;
+    const m = mini, { head, rows, foot } = m;
+    const all = ready && place.chat === current() ? choices() : [];
+    const show = all.filter((r) => (!m.pin || r.pin) && (!m.query || key(r.alias).startsWith(key(m.query))));
+    const tabs = ["전체", "즐겨찾기"].map((name, i) => {
+      const b = btn(name, () => {
+        m.pin = !!i;
+        miniRows();
+      }, "lq-tab");
+      b.setAttribute("aria-pressed", String(m.pin === !!i));
+      return b;
+    });
+    const manage = btn("관리", () => open(), "lq-manage");
+    const dismiss = btn("×", hideMini, "lq-x", "", "단축어 닫기");
+    head.replaceChildren(...tabs, manage, dismiss);
+    rows.replaceChildren();
+    rows.scrollTop = 0;
+    for (const r of show) {
+      const go = btn("", () => {
+        hideMini();
+        applyDraft(r);
+      }, "lq-pick", "", "/" + r.alias + " 입력");
+      const title = box("lq-name", el2("strong", "", "/" + r.alias));
+      if (r.pin)
+        title.append(icon("star", true));
+      if (r.scope !== "all")
+        title.append(el2("small", "", labels[r.scope]));
+      go.append(title, el2("span", "lq-note", r.note || modes[r.mode]));
+      const more = btn("⋯", () => {
+        const v = open();
+        edit(v, r);
+      }, "lq-more", "", "/" + r.alias + " 편집 및 디자인");
+      rows.append(box("lq-entry", go, more));
+    }
+    if (!show.length)
+      rows.append(el2("div", "lq-empty", !ready ? problem || "단축어를 불러오는 중…" : m.query ? "일치하는 단축어가 없습니다." : m.pin ? "관리에서 별을 눌러 추가하세요." : "단축어를 추가해 보세요."));
+    const count = el2("span", "lq-count", m.query ? "/" + m.query : show.length + "개");
+    foot.replaceChildren(count, btn("단축어 추가", () => edit(open()), "lq-add", "add"));
+    m.resize();
+  }
+  function showMini(wrap, query = null) {
+    const area = mobileArea(wrap);
+    if (!area || dialog || !getState().mounted || !current()) {
+      if (query === null)
+        open();
+      return;
+    }
+    if (mini?.area === area) {
+      if (query === null) {
+        hideMini();
+        return;
+      }
+      mini.query = query;
+      mini.auto = true;
+      mini.pin = false;
+      miniRows();
+      return;
+    }
+    hideMini();
+    const win = area.ownerDocument.defaultView, vv = win.visualViewport;
+    const head = box("lq-head"), rows = box("lq-rows"), foot = box("lq-foot");
+    const panel = box("lsq lq-panel", head, rows, foot);
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", "단축어 빠른 선택");
+    const resize = () => {
+      if (!area.isConnected || !mobileArea(wrap))
+        return hideMini();
+      const rect = area.getBoundingClientRect();
+      const scale = rect.width / area.offsetWidth || 1;
+      const top = (rect.top - (vv?.offsetTop || 0)) / scale;
+      const room = Math.floor(top - 12);
+      panel.style.maxHeight = Math.max(80, Math.min(286, room > 0 ? room : 286)) + "px";
+      panel.toggleAttribute("data-lq-small", room > 0 && room < 175);
+    };
+    const outside = (e) => {
+      if (!panel.contains(e.target) && !e.target.closest?.(".ec-bolt,[data-lsq-quick]") && !e.target.matches?.('textarea[name="chat-message"]'))
+        hideMini();
+    };
+    const esc = (e) => {
+      if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented) {
+        e.preventDefault();
+        e.stopPropagation();
+        hideMini();
+      }
+    };
+    panel.addEventListener("pointerdown", holdFocus);
+    panel.addEventListener("mousedown", holdFocus);
+    area.append(panel);
+    area.setAttribute("data-lsq-open", "");
+    const ro = win.ResizeObserver ? new win.ResizeObserver(resize) : null;
+    ro?.observe(area);
+    win.addEventListener("resize", resize);
+    vv?.addEventListener("resize", resize);
+    vv?.addEventListener("scroll", resize);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", esc, true);
+    mini = { area, wrap, panel, head, rows, foot, resize, pin: false, auto: query !== null, query: query || "", off() {
+      ro?.disconnect();
+      win.removeEventListener("resize", resize);
+      vv?.removeEventListener("resize", resize);
+      vv?.removeEventListener("scroll", resize);
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", esc, true);
+    } };
+    for (const b of area.querySelectorAll(".ec-bolt,[data-lsq-quick]"))
+      b.setAttribute("aria-expanded", "true");
+    miniRows();
+  }
+  function quickOrManage() {
+    const wrap = [...bars].find((b) => b.isConnected && mobileArea(b));
+    if (wrap)
+      showMini(wrap);
+    else
+      open();
+  }
   function refreshBars() {
     if (!live || !bars.size)
       return;
@@ -1407,7 +1583,15 @@ function setup(ctx) {
       if (wrap.lastKey === signature)
         continue;
       wrap.lastKey = signature;
-      const row = box("chips", btn("단축어", () => open(), "soft", "bolt"));
+      const launch = btn("단축어", () => showMini(wrap), "soft", "bolt");
+      const mobile = mobileArea(wrap);
+      if (mobile) {
+        launch.setAttribute("data-lsq-quick", "");
+        launch.setAttribute("aria-expanded", String(mini?.wrap === wrap));
+        launch.addEventListener("pointerdown", holdFocus);
+        launch.addEventListener("mousedown", holdFocus);
+      }
+      const row = box("chips", launch);
       const suggestions = box("auto");
       if (match) {
         row.append(btn("/" + match.alias + " 미리보기", () => {
@@ -1433,6 +1617,17 @@ function setup(ctx) {
           row.append(el2("span", "hint", "일치하는 단축어 없음"));
       }
       wrap.replaceChildren(row, suggestions);
+      if (mobile && prefix && mobile.contains(document.activeElement) && !dialog) {
+        if (here.length && (!match || prefix[1] === "" || here.filter((r) => key(r.alias).startsWith(key(prefix[1]))).length > 1))
+          showMini(wrap, prefix[1]);
+        else if (mini?.wrap === wrap && mini.auto)
+          hideMini();
+      } else if (mini?.wrap === wrap) {
+        if (mini.auto)
+          hideMini();
+        else
+          miniRows();
+      }
     }
   }
   prevChat = current();
@@ -1440,13 +1635,15 @@ function setup(ctx) {
   const drawer = newView(tab.root, "drawer");
   library(drawer);
   const action = ctx.ui.registerInputBarAction({ id: "shortcuts", label: "내 단축어", iconSvg: bolt, externallyInvocable: false });
-  cleanups.push(action.onClick(() => open()), () => action.destroy(), () => tab.destroy());
+  cleanups.push(action.onClick(quickOrManage), () => action.destroy(), () => tab.destroy());
   cleanups.push(ctx.ui.registerDomDecorator({ mount: "chat_composer_above", render(root) {
     const wrap = el2("div", "lsq strip");
     root.append(wrap);
     bars.add(wrap);
     refreshBars();
     return () => {
+      if (mini?.wrap === wrap)
+        hideMini();
       bars.delete(wrap);
       wrap.remove();
     };
@@ -1457,6 +1654,7 @@ function setup(ctx) {
       ready = false;
       place = { chat: "", character: "" };
       problem = "";
+      hideMini();
       close();
       drawer.page = "list";
       drawer.all = false;
@@ -1468,6 +1666,7 @@ function setup(ctx) {
   read();
   return () => {
     live = false;
+    hideMini();
     close();
     for (const f of cleanups)
       try {
