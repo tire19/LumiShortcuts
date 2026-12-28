@@ -230,6 +230,273 @@ var lookStyle = `
 @container (max-width:360px){.lsq .entry{gap:0}.lsq .entry .sq{width:29px}.lsq .pick{padding-inline:5px}.lsq .ls-small.ls-switch{min-width:35px}.lsq .entry .help{font-size:.83em}.lsq .entry .tag{font-size:.74em}.lsq .skin-bar{padding:5px}.lsq .entry .pick .line{gap:3px}}
 `;
 
+// src/board.ts
+var pref = "lumi_shortcuts:board:theme:1";
+var dark = false;
+try {
+  dark = window.localStorage.getItem(pref) === "dark";
+} catch {}
+function el(cls, text = "", tag = "div") {
+  const e = document.createElement(tag);
+  e.className = cls;
+  e.textContent = text;
+  return e;
+}
+function button(label, cls, run) {
+  const b = el(cls, label, "button");
+  b.type = "button";
+  b.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    run();
+  });
+  return b;
+}
+function paint(root) {
+  root.dataset.galleryMode = dark ? "dark" : "light";
+  root.querySelectorAll("[data-lsg-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lsgMode === root.dataset.galleryMode)));
+}
+function boardTheme() {
+  const sw = el("lsg-switch");
+  sw.setAttribute("role", "group");
+  sw.setAttribute("aria-label", "커뮤 배경");
+  for (const [mode, label] of [["light", "밝게"], ["dark", "어둡게"]]) {
+    const b = button(label, "lsg-choice", () => {
+      dark = mode === "dark";
+      try {
+        window.localStorage.setItem(pref, mode);
+      } catch {}
+      document.querySelectorAll(".lsq .look-forum,.lsq .lsg-switch").forEach((e) => paint(e));
+    });
+    b.dataset.lsgMode = mode;
+    b.title = "커뮤 배경 " + label;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const p = document.createElementNS(svg.namespaceURI, "path");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    p.setAttribute("d", mode === "light" ? "M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" : "M20.8 14.2A9 9 0 0 1 9.7 3.1 9 9 0 1 0 20.8 14.2Z");
+    svg.append(p);
+    b.prepend(svg);
+    sw.append(b);
+  }
+  paint(sw);
+  return sw;
+}
+var clean2 = (line) => line.replace(/^#{1,6}\s+/, "").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
+function splitPosts(text) {
+  const before = [], posts = [];
+  let cur;
+  for (const src of text.split(/\r?\n/)) {
+    const raw = src.trim(), t = clean2(raw);
+    if (!t || /^([-_=━─])\1{2,}$/.test(t))
+      continue;
+    const headline = /^#{1,6}\s/.test(raw) || /^\*\*[^*]+\*\*$/.test(raw);
+    const titled = /^(?:\d{1,3}[.)]\s*)?(?:\[[^\]]{1,16}\]|제목\s*[:：])/.test(t);
+    const postCount = /(?:\[\d+\]|\(\d+\)|💬\s*\d+)$/.test(t);
+    const section = /^(?:💬\s*)?\[?(?:댓글|덧글|본문|대댓글|글쓴이|작성자)(?:[\s\]:：(\d]|$)/u.test(t);
+    if (!cur && !titled && (/(?:게시판|갤러리|커뮤니티|인기글|실시간\s*(?:BEST|베스트)|개념글)/i.test(t) || /^(?:🏴|⚓|🌐|🏝|📣|📌|🔥)/u.test(t) || /^(?:지역|시각|시간|주제|위치)\s*[:：]/.test(t))) {
+      before.push(t);
+      continue;
+    }
+    const meta = /^(?:작성자|글쓴이|닉네임|조회수?|추천수?|작성일|👤|🕒|📅)\s*[:：\s|·\d]|(?:조회수?|추천수?)\s*[:：]?\s*[\d,]+/u.test(t);
+    const isReply = /^(?:ㄴ|↳|⤷|>|└|┗|[-•]\s*)|^[^:：]{1,28}[:：]\s+/.test(t);
+    if (!meta && !section && (!isReply && (!cur || titled || headline || postCount) || /^제목\s*[:：]/.test(t) || titled && postCount)) {
+      const title = t.replace(/^제목\s*[:：]\s*/, "");
+      const key = (s) => s.replace(/^\d{1,3}[.)]\s*/, "").replace(/\s*(?:\[\d+\]|\(\d+\)|💬\s*\d+)$/, "").trim();
+      const prior = posts.find((p) => !p.rows.length && !p.meta.length && key(p.title) === key(title));
+      if (prior) {
+        cur = prior;
+        continue;
+      }
+      cur = { title, rows: [], meta: [], who: "", time: "", views: "", up: "" };
+      posts.push(cur);
+      continue;
+    }
+    if (!cur) {
+      before.push(t);
+      continue;
+    }
+    if (meta && !cur.rows.length) {
+      cur.meta.push(t);
+      cur.views = t.match(/조회수?\s*[:：]?\s*([\d,.]+(?:만|천)?)/)?.[1] || cur.views;
+      cur.up = t.match(/추천수?\s*[:：]?\s*([\d,.]+(?:만|천)?)/)?.[1] || cur.up;
+      const parts = t.split(/\s*[·｜|ㅣ／]\s*|\s{2,}/);
+      if (!/^(?:조회|추천|작성일|\d{1,2}:\d{2})/.test(parts[0]))
+        cur.who = parts[0].replace(/^(?:👤|작성자|글쓴이|닉네임)\s*[:：]?\s*/u, "").split(/\s+(?:조회|추천)/)[0] || cur.who;
+      cur.time = parts.find((x) => /전$|\d:\d{2}|\d{2}[./]\d{2}/.test(x) && !/조회|추천/.test(x)) || cur.time;
+    } else
+      cur.rows.push(t);
+  }
+  return { before, posts };
+}
+function subject(s) {
+  const h = el("lsg-subject");
+  const parts = s.match(/^((?:\d{1,3}[.)]\s*)?\[[^\]]{1,16}\]\s*)?(.*?)(\s*(?:\[\d+\]|\(\d+\)|💬\s*\d+))?$/u);
+  if (parts[1])
+    h.append(el("lsg-category", parts[1], "span"));
+  h.append(document.createTextNode(parts[2]));
+  if (parts[3])
+    h.append(el("lsg-count", parts[3], "span"));
+  return h;
+}
+function detail(p) {
+  const post = el("look-thread"), head = el("lsg-title"), body = el("lsg-copy"), comments = el("lsg-comments");
+  const tones = new Map;
+  head.append(subject(p.title));
+  if (p.meta.length)
+    head.append(el("lsg-meta", p.meta.join("  |  ")));
+  post.append(head);
+  let label = "", count = 0;
+  for (const row of p.rows) {
+    if (/^(?:💬\s*)?\[?(댓글|덧글)\s*(?:[\[(]?\d+개?[\])]?)?\]?\s*[:：]?$/u.test(row)) {
+      label = row;
+      continue;
+    }
+    const r = row.match(/^(?:[-•*]\s*)?(?:(ㄴ+|↳|⤷|>|└|┗)\s*)?(?:[-•]\s*)?([^:：]{1,32}?)\s*[:：]\s*(.+)$/u);
+    if (r && !/^(?:본문|내용|출처|장소|제목|시간|시각|조회|작성자|추천|글쓴이|\d+)$/.test(r[2])) {
+      const nick = r[2].trim(), name = el("look-who"), ip = nick.match(/^(.+?)(\(\d{1,3}\.[\d.*]+\))$/);
+      name.textContent = ip ? ip[1] : nick;
+      if (ip)
+        name.append(el("lsg-ip", ip[2], "span"));
+      if (!tones.has(nick))
+        tones.set(nick, tones.size % 6);
+      const reply = el("look-reply tone-" + tones.get(nick) + (r[1] ? " sub" : ""));
+      reply.append(name, el("look-said", r[3]));
+      comments.append(reply);
+      count++;
+    } else
+      (count || label ? comments : body).append(el("lsg-par", row));
+  }
+  if (body.childElementCount)
+    post.append(body);
+  if (count || label) {
+    let sync = function() {
+      toggle.textContent = comments.hidden ? "펼치기 ▾" : "접기 ▴";
+      toggle.setAttribute("aria-expanded", String(!comments.hidden));
+    };
+    const line = el("lsg-commentline");
+    const toggle = button("", "lsg-toggle", () => {
+      comments.hidden = !comments.hidden;
+      sync();
+    });
+    sync();
+    line.append(el("", "전체 댓글"), el("lsg-count", String(count)), toggle);
+    if (label && (!count || /\d/.test(label) && Number(label.match(/\d+/)?.[0]) !== count))
+      line.firstElementChild.textContent = label + " · 표시";
+    post.append(line, comments);
+  }
+  return post;
+}
+function forum(topic, text) {
+  const panel = el("look-card look-forum"), brand = el("lsg-brand"), logo = el("lsg-logo", "Lumi"), heading = el("lsg-heading");
+  const title = topic.trim() || "자유";
+  heading.append(el("look-topic", title, "span"));
+  if (!/갤러리$/.test(title))
+    heading.append(document.createTextNode(" 갤러리"));
+  brand.append(logo, heading, boardTheme());
+  panel.append(brand);
+  paint(panel);
+  if (!text)
+    return panel;
+  const { before, posts } = splitPosts(text);
+  if (!posts.length && !before.length)
+    return panel;
+  const wrap = el("look-body"), nav = el("lsg-nav"), feed = el("lsg-feed"), rows = el("lsg-rows");
+  if (before.length)
+    wrap.append(el("lsg-intro", before.join(`
+`)));
+  if (posts.length) {
+    let setMode = function(mode) {
+      rows.hidden = mode !== -2;
+      feed.hidden = !rows.hidden;
+      tabs[0].setAttribute("aria-pressed", String(mode === -1));
+      tabs[1].setAttribute("aria-pressed", String(mode === -2));
+      details.forEach((post, i) => post.hidden = mode >= 0 && mode !== i);
+      status.textContent = mode >= 0 ? mode + 1 + " / " + posts.length : "게시글 " + posts.length + "개";
+      if (mode >= 0)
+        details[mode].querySelector(".lsg-title")?.setAttribute("tabindex", "-1");
+    };
+    const tabs = [button("전체글", "lsg-tab", () => setMode(-1)), button("목록", "lsg-tab", () => setMode(-2))];
+    const status = el("lsg-status");
+    nav.append(...tabs, status);
+    const cols = el("lsg-cols");
+    for (const label of ["번호", "제목", "글쓴이", "작성일", "조회", "추천"])
+      cols.append(el("", label));
+    rows.append(cols);
+    const details = posts.map(detail);
+    posts.forEach((p, i) => {
+      const row = button("", "lsg-row", () => {
+        setMode(i);
+        details[i].querySelector(".lsg-title")?.focus({ preventScroll: true });
+      });
+      row.append(el("lsg-no", String(i + 1)), subject(p.title), el("lsg-author", p.who || "—"), el("", p.time || "—"), el("", p.views || "—"), el("lsg-up", p.up || "—"));
+      rows.append(row);
+    });
+    feed.append(...details);
+    wrap.append(nav, rows, feed);
+    setMode(-1);
+  }
+  panel.append(wrap);
+  return panel;
+}
+var boardStyle = `
+.lsq .look-card.look-forum{--ink:#202126;--soft:#646875;--edge:#d8dae2;--accent:#354484;--ground:#fff;--tint-bg:#f6f7fa;--spot:#c13c2d;--bar:#3b4890;--pad:clamp(11px,3cqw,20px);font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;line-height:1.55;border-radius:5px;word-break:normal;letter-spacing:-.02em;box-shadow:none}
+.lsq .look-card.look-forum[data-gallery-mode=dark]{--ink:#e9eaf0;--soft:#afb4c5;--edge:#393e4a;--accent:#aabaff;--ground:#1b1e26;--tint-bg:#242832;--spot:#ff9082;--bar:#293467;color-scheme:dark}
+.lsq .lsg-brand{display:flex;gap:11px;align-items:center;background:var(--bar);color:white;padding:10px var(--pad);line-height:1.35}
+.lsq .lsg-logo{font:italic 900 23px/1 Arial,sans-serif;letter-spacing:-1.4px;border-right:1px solid #ffffff55;padding-right:12px}
+.lsq .lsg-heading{font-weight:700;font-size:1.07em;flex:1;overflow-wrap:anywhere}
+.lsq .look-forum .look-topic{font:inherit;color:inherit}
+.lsq .lsg-switch{display:inline-flex;flex:none;background:#22295166;border:1px solid #cdd8ff66;padding:2px;border-radius:5px;gap:1px}
+.lsq .lsg-switch .lsg-choice{font-size:12px;color:#f3f6ff;min-height:31px;border-radius:3px;padding:4px 8px;gap:4px}
+.lsq .lsg-switch .lsg-choice[aria-pressed=true]{background:white;color:#33417e;font-weight:700}
+.lsq .lsg-switch[data-gallery-mode=dark] .lsg-choice[aria-pressed=true]{background:#c7d2ff;color:#172156}
+.lsq .lsg-switch .lsg-choice:hover{box-shadow:inset 0 0 0 1px #ffffff80}
+.lsq .lsg-choice svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.lsq .look-forum .look-body{padding:0;display:block}
+.lsq .lsg-intro{white-space:pre-line;padding:8px var(--pad);background:var(--tint-bg);border-bottom:1px solid var(--edge);font-weight:700;font-size:.93em;color:var(--accent)}
+.lsq .lsg-nav{display:flex;align-items:center;gap:16px;padding:0 var(--pad);border-bottom:2px solid var(--accent)}
+.lsq .lsg-nav .lsg-tab{border:0;border-radius:0;color:var(--soft);padding:0 3px;min-height:41px;font-weight:600}
+.lsq .lsg-tab[aria-pressed=true]{color:var(--accent);box-shadow:inset 0 -3px var(--accent);font-weight:800}
+.lsq .lsg-status,.lsq .lsg-toggle{margin-left:auto;color:var(--soft);font-size:12px}
+.lsq .look-forum .look-thread{display:block;padding:0;border:0}
+.lsq .look-forum .look-thread+.look-thread{border-top:7px solid var(--tint-bg);box-shadow:0 -1px var(--edge)}
+.lsq .lsg-title{padding:12px var(--pad);border-bottom:1px solid var(--edge)}
+.lsq .lsg-subject{font-size:1.1em;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.lsq .lsg-category{color:var(--accent);font-size:.93em;margin-right:3px}
+.lsq .lsg-count{color:var(--spot);font-size:.92em;font-weight:700}
+.lsq .lsg-meta{font-size:.88em;color:var(--soft);margin-top:5px;white-space:pre-wrap;word-break:keep-all}
+.lsq .lsg-copy{padding:21px var(--pad) 25px;line-height:1.75;font-size:1.055em}
+.lsq .lsg-par+.lsg-par{margin-top:9px}
+.lsq .lsg-commentline{display:flex;align-items:center;gap:5px;font-size:.94em;font-weight:700;padding:2px var(--pad);border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);background:var(--tint-bg)}
+.lsq .look-forum .lsg-toggle{padding:2px 1px 2px 8px;min-height:34px}
+.lsq .look-forum .look-reply{display:grid;grid-template-columns:minmax(80px,19%) 1fr;gap:12px;padding:10px var(--pad);margin:0;border:0;border-radius:0;background:var(--ground);border-bottom:1px dotted var(--edge);line-height:1.6}
+.lsq .look-forum .look-reply+.look-reply{margin-top:0}
+.lsq .look-forum .look-who{color:var(--accent);margin:0;font-size:.94em}
+.lsq .look-forum .lsg-ip{color:var(--soft);font-size:.91em;font-weight:400}
+.lsq .look-forum .sub{position:relative;padding-left:calc(var(--pad) + 23px);background:var(--tint-bg);margin-left:0}
+.lsq .look-forum .sub:before{content:"";position:absolute;top:14px;left:var(--pad);width:9px;height:9px;border-left:1.5px solid var(--soft);border-bottom:1.5px solid var(--soft)}
+.lsq .lsg-comments>.lsg-par{padding:5px var(--pad)}
+.lsq .look-forum :is(.lsg-cols,.lsg-row){display:grid;width:100%;grid-template-columns:38px minmax(0,1fr) 15% 13% 10% 9%;color:var(--soft);font-size:.9em;gap:5px;align-items:center;text-align:center;padding:9px 8px;border:0;border-bottom:1px solid var(--edge);border-radius:0}
+.lsq .lsg-cols{background:var(--tint-bg);font-weight:700}
+.lsq .lsg-row .lsg-subject{text-align:left;font-weight:500;font-size:1.08em}
+.lsq .lsg-row:hover{background:var(--tint-bg)}
+.lsq .lsg-up{font-weight:700;color:var(--accent)}
+.lsq .look-forum button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+@container look (max-width:570px){
+ .lsq .lsg-logo,.lsq .look-forum .lsg-cols,.lsq .lsg-no{display:none}
+ .lsq .look-forum .lsg-row{grid-template-columns:minmax(0,1fr) auto auto auto;gap:6px 10px;padding:12px var(--pad);text-align:left;font-size:.86em;line-height:1.5}
+ .lsq .lsg-row .lsg-subject{grid-column:1/-1;font-size:1.2em}
+ .lsq .lsg-row>:nth-child(5):before{content:"조회 "}.lsq .lsg-up:before{content:"추천 "}
+ .lsq .look-forum .look-reply{grid-template-columns:1fr;gap:3px;padding-block:11px}
+ .lsq .lsg-switch .lsg-choice{padding-inline:6px;min-height:34px}
+ .lsq .lsg-brand{gap:6px}
+}
+@container look (max-width:355px){
+ .lsq .lsg-brand .lsg-choice svg{display:none}
+ .lsq .look-forum .lsg-row{grid-template-columns:1fr 1fr;gap:5px}
+ .lsq .lsg-heading{font-size:.99em}
+}
+`;
+
 // src/looks.ts
 var samples = {
   forum: { topic: "하트 해적단", text: [
@@ -398,6 +665,8 @@ function drawText(body, kind, text) {
   }
 }
 function artwork(kind, topic, text) {
+  if (kind === "forum")
+    return forum(topic, text);
   const card = div("look-card look-" + kind);
   card.append(band(kind, topic));
   if (text) {
@@ -629,7 +898,7 @@ var paths = {
   trash: "M3 6h18M9 3h6M6 6l1 15h10l1-15M10 10v7m4-7v7"
 };
 var bolt = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="' + paths.bolt + '"/></svg>';
-function el(tag, cls = "", text = "") {
+function el2(tag, cls = "", text = "") {
   const node = document.createElement(tag);
   if (cls)
     node.className = cls;
@@ -638,7 +907,7 @@ function el(tag, cls = "", text = "") {
   return node;
 }
 function box(cls, ...children) {
-  const d = el("div", cls);
+  const d = el2("div", cls);
   d.append(...children);
   return d;
 }
@@ -652,7 +921,7 @@ function icon(name, solid = false) {
   return s;
 }
 function btn(name, action, cls = "", sym = "", aria = "") {
-  const b = el("button", cls);
+  const b = el2("button", cls);
   b.type = "button";
   if (sym)
     b.append(icon(sym, cls.includes("fav")));
@@ -669,12 +938,12 @@ function btn(name, action, cls = "", sym = "", aria = "") {
   return b;
 }
 function label(title, ctrl) {
-  const l = el("label", "", title);
+  const l = el2("label", "", title);
   l.append(ctrl);
   return l;
 }
 function input(placeholder, value, maxLength, multi = false) {
-  const node = el(multi ? "textarea" : "input", "control");
+  const node = el2(multi ? "textarea" : "input", "control");
   if (multi)
     node.rows = 6;
   node.autocomplete = "off";
@@ -684,9 +953,9 @@ function input(placeholder, value, maxLength, multi = false) {
   return node;
 }
 function select(opts, value) {
-  const node = el("select", "control");
+  const node = el2("select", "control");
   for (const [id, title] of Object.entries(opts)) {
-    const o = el("option", "", String(title));
+    const o = el2("option", "", String(title));
     o.value = id;
     node.append(o);
   }
@@ -696,7 +965,7 @@ function select(opts, value) {
 var msg = (e) => e?.message || String(e);
 function setup(ctx) {
   const composer = ctx.composer;
-  const removeStyle = ctx.dom.addStyle(css + lookStyle);
+  const removeStyle = ctx.dom.addStyle(css + lookStyle + boardStyle);
   let designs = true;
   const id = () => ctx.uuid.v4();
   const cleanups = [];
@@ -781,7 +1050,7 @@ function setup(ctx) {
     v.root.scrollTop = 0;
   }
   function newView(host, kind) {
-    const view = { root: el("div", "lsq " + kind), notice: el("div", "feedback"), page: "list", query: "", all: false };
+    const view = { root: el2("div", "lsq " + kind), notice: el2("div", "feedback"), page: "list", query: "", all: false };
     host.append(view.root);
     panels.add(view);
     return view;
@@ -859,7 +1128,7 @@ function setup(ctx) {
         }
         applyDraft(r, view, draft.trim().replace(/[\r\n]+/g, " "));
       }, "main");
-      draw(view, "draft", el("b", "lead", "작성 중인 문장이 있습니다"), el("div", "text", draft), el("div", "help", "현재 문장을 /" + r.alias + " 뒤에 주제로 넣을 수 있어요."), box("line spread", btn("취소", () => library(view)), use));
+      draw(view, "draft", el2("b", "lead", "작성 중인 문장이 있습니다"), el2("div", "text", draft), el2("div", "help", "현재 문장을 /" + r.alias + " 뒤에 주제로 넣을 수 있어요."), box("line spread", btn("취소", () => library(view)), use));
       return;
     }
     const text = "/" + r.alias + " " + (topic ?? parsed?.topic ?? "");
@@ -881,7 +1150,7 @@ function setup(ctx) {
     const b = btn("", onClick, "ls-switch" + (small ? " ls-small" : ""), "", accessible);
     b.setAttribute("role", "switch");
     b.setAttribute("aria-checked", String(checked));
-    b.append(el("span", "ls-track"), el("span", "", text));
+    b.append(el2("span", "ls-track"), el2("span", "", text));
     return b;
   }
   function gallery(v, kind = "forum", pretty = true) {
@@ -892,16 +1161,16 @@ function setup(ctx) {
       tab.setAttribute("aria-pressed", String(k === kind));
       nav.append(tab);
     }
-    const head = box("line spread", btn("목록", () => library(v), "slim", "back"), el("b", "lead", "디자인 예시"));
+    const head = box("line spread", btn("목록", () => library(v), "slim", "back"), el2("b", "lead", "디자인 예시"));
     const sw = toggle(pretty ? "디자인 켬" : "원문 보기", pretty, () => gallery(v, kind, !pretty), "예시 디자인 전환");
-    draw(v, "gallery", head, nav, box("line spread", el("span", "help", "예시 전용 · 저장 설정에 영향 없음"), sw), pretty ? artwork(kind, sample.topic, sample.text) : el("div", "ls-original", sample.text));
+    draw(v, "gallery", head, nav, box("line spread", el2("span", "help", "예시 전용 · 저장 설정에 영향 없음"), sw), pretty ? artwork(kind, sample.topic, sample.text) : el2("div", "ls-original", sample.text));
   }
   function preview(v, r, back) {
     const original = getState().text || "";
     const last = parse(original);
     const same = last && key(r.alias) === key(last.alias);
     const subject = input("생략하면 현재 장면", same ? last.topic : "", Math.max(2000, original.length));
-    const command = el("div", "text"), payload = el("div", "text");
+    const command = el2("div", "text"), payload = el2("div", "text");
     const refresh = () => {
       const topic = subject.value.trim();
       command.textContent = "/" + r.alias + (topic ? " " + topic : "");
@@ -909,7 +1178,7 @@ function setup(ctx) {
     };
     subject.oninput = refresh;
     refresh();
-    draw(v, "preview", box("line spread", btn("돌아가기", back, "slim", "back"), el("b", "lead", "전송 미리보기")), label("주제 · 선택", subject), el("span", "help", "채팅에 남는 입력"), command, el("span", "help", "이번 요청에만 추가되는 지시문"), payload, el("div", "help", "미리보기에는 AI를 호출하지 않습니다. 실제 전송 시 생성한 답변은 채팅 기록에 남습니다."));
+    draw(v, "preview", box("line spread", btn("돌아가기", back, "slim", "back"), el2("b", "lead", "전송 미리보기")), label("주제 · 선택", subject), el2("span", "help", "채팅에 남는 입력"), command, el2("span", "help", "이번 요청에만 추가되는 지시문"), payload, el2("div", "help", "미리보기에는 AI를 호출하지 않습니다. 실제 전송 시 생성한 답변은 채팅 기록에 남습니다."));
     if (choices().some((a) => a.id === r.id) && current() && (!original.trim() || same)) {
       v.root.append(btn(same ? "주제를 입력창에 반영" : "입력창에 넣기", () => {
         if (getState().text !== original)
@@ -920,12 +1189,12 @@ function setup(ctx) {
   }
   function edit(v, row, source) {
     const r = row || source;
-    const h = box("line spread", btn("목록", () => library(v), "slim", "back"), el("b", "lead", row ? "단축어 수정" : source ? "단축어 복제" : "새 단축어"));
-    const form = el("div", "form");
+    const h = box("line spread", btn("목록", () => library(v), "slim", "back"), el2("b", "lead", row ? "단축어 수정" : source ? "단축어 복제" : "새 단축어"));
+    const form = el2("div", "form");
     const alias = input("예) 항해일지", r?.alias || "", 33);
     const note = input("메뉴에 표시할 짧은 설명", r?.note || "", limits.note);
     const prompt = input("예) {{주제}}에 관한 오늘의 소식을 항구 주민들의 대화로 써 줘.", r?.prompt || "", limits.prompt, true);
-    const pin = el("input");
+    const pin = el2("input");
     pin.type = "checkbox";
     pin.checked = !!r?.pin;
     const scopeLabels = { ...labels };
@@ -936,7 +1205,7 @@ function setup(ctx) {
       if (o.value !== "all" && !place[o.value] && row?.scope !== o.value)
         o.disabled = true;
     const mode = select(modes, r?.mode || "pause");
-    const n = el("span", "tiny");
+    const n = el2("span", "tiny");
     function count() {
       n.textContent = prompt.value.length.toLocaleString("ko-KR") + "자";
     }
@@ -947,8 +1216,8 @@ function setup(ctx) {
       count();
       prompt.focus();
     }, "soft slim", "add");
-    const check = box("line", pin, el("span", "", "즐겨찾기 고정"));
-    const checkLabel = el("label", "check");
+    const check = box("line", pin, el2("span", "", "즐겨찾기 고정"));
+    const checkLabel = el2("label", "check");
     checkLabel.append(...Array.from(check.childNodes));
     let styled = r?.styled ?? false, expanded = false;
     const styleSelect = select(skins, r?.skin || "forum");
@@ -967,7 +1236,7 @@ function setup(ctx) {
       }, "slim soft", "eye");
       stylePanel.replaceChildren(box("ls-design", sw, styleSelect, test));
       if (!designs)
-        stylePanel.append(el("span", "help", "전체 디자인이 꺼져 있어 현재 채팅에서는 원문으로 보입니다."));
+        stylePanel.append(el2("span", "help", "전체 디자인이 꺼져 있어 현재 채팅에서는 원문으로 보입니다."));
       if (expanded)
         stylePanel.append(artwork(kind, sample.topic, sample.text));
     };
@@ -989,7 +1258,7 @@ function setup(ctx) {
         v.root.scrollTop = 0;
       }
     }, "main");
-    form.append(label("단축어 이름", alias), label("한 줄 설명 · 선택", note), label("AI에게 보낼 지시문", prompt), box("line spread", insert, n), el("div", "help", "/이름 뒤에 쓴 말이 {{주제}}에 들어갑니다. 주제가 비면 현재 장면을 사용합니다."), box("two", label("사용 범위", scope), label("장면 처리", mode)), checkLabel);
+    form.append(label("단축어 이름", alias), label("한 줄 설명 · 선택", note), label("AI에게 보낼 지시문", prompt), box("line spread", insert, n), el2("div", "help", "/이름 뒤에 쓴 말이 {{주제}}에 들어갑니다. 주제가 비면 현재 장면을 사용합니다."), box("two", label("사용 범위", scope), label("장면 처리", mode)), checkLabel);
     form.insertBefore(stylePanel, checkLabel);
     const actions = box("line spread foot");
     if (row) {
@@ -1058,8 +1327,8 @@ function setup(ctx) {
       };
       const review = box("text");
       for (const r of incoming) {
-        const details = el("details");
-        details.append(el("summary", "", "/" + r.alias + " · " + describe(r) + (collisions.includes(r) ? " · 중복" : "")), el("div", "help", modes[r.mode] + " · " + r.note), el("div", "", r.prompt));
+        const details = el2("details");
+        details.append(el2("summary", "", "/" + r.alias + " · " + describe(r) + (collisions.includes(r) ? " · 중복" : "")), el2("div", "help", modes[r.mode] + " · " + r.note), el2("div", "", r.prompt));
         review.append(details);
       }
       const actions = box("line", btn("취소", () => library(v), "slim"));
@@ -1076,14 +1345,14 @@ function setup(ctx) {
         }, "slim danger");
         actions.append(replace);
       }
-      draw(v, "import", el("b", "lead", "단축어 " + incoming.length + "개 가져오기"), el("div", "help", "이름을 눌러 내용을 확인하세요. 캐릭터·채팅 한정 항목은 지금 연 곳에 연결됩니다. 같은 범위에서 이름이 겹치는 항목만 중복으로 표시합니다."), review, actions);
+      draw(v, "import", el2("b", "lead", "단축어 " + incoming.length + "개 가져오기"), el2("div", "help", "이름을 눌러 내용을 확인하세요. 캐릭터·채팅 한정 항목은 지금 연 곳에 연결됩니다. 같은 범위에서 이름이 겹치는 항목만 중복으로 표시합니다."), review, actions);
     } catch (e) {
       feedback(v, e instanceof SyntaxError ? "JSON 형식이 올바르지 않습니다." : msg(e), true);
     }
   }
   function library(v, note = "") {
     if (!ready) {
-      draw(v, "list", el("div", "empty", problem || "단축어를 불러오는 중…"), btn("다시 불러오기", read, "soft", "reload"));
+      draw(v, "list", el2("div", "empty", problem || "단축어를 불러오는 중…"), btn("다시 불러오기", read, "soft", "reload"));
       return;
     }
     const here = choices(), available = new Set(here.map((r) => r.id));
@@ -1101,19 +1370,19 @@ function setup(ctx) {
         const pin = btn("", () => write(v, list.map((it) => it.id === r.id ? { ...it, pin: !r.pin } : it), r.pin ? "즐겨찾기를 해제했습니다." : "입력창 위에 고정했습니다."), "sq" + (r.pin ? " fav" : ""), "star", "/" + r.alias + " 즐겨찾기 " + (r.pin ? "해제" : "추가"));
         pin.setAttribute("aria-pressed", String(r.pin));
         const pickButton = btn("", can && current() ? () => applyDraft(r, v) : show, "pick");
-        pickButton.append(box("line", el("b", "", "/" + r.alias), el("span", "tag", describe(r) + (isHere(r) && !can ? " · 가려짐" : ""))), el("span", "help", r.note || modes[r.mode]));
+        pickButton.append(box("line", el2("b", "", "/" + r.alias), el2("span", "tag", describe(r) + (isHere(r) && !can ? " · 가려짐" : ""))), el2("span", "help", r.note || modes[r.mode]));
         const switchStyle = toggle(r.styled ? skins[r.skin] : "원문", r.styled, () => write(v, list.map((it) => it.id === r.id ? { ...it, styled: !r.styled } : it), "/" + r.alias + " · " + (r.styled ? "원문으로 표시합니다." : skins[r.skin] + " 디자인을 켰습니다.")), "/" + r.alias + " 디자인", true);
         switchStyle.disabled = !designs;
         catalog.append(box("entry", pin, pickButton, switchStyle, btn("", show, "sq", "eye", "/" + r.alias + " 미리보기"), btn("", () => edit(v, r), "sq", "edit", "/" + r.alias + " 수정")));
       }
       if (!catalog.childElementCount)
-        catalog.append(el("div", "empty", q ? "검색 결과가 없습니다." : "새 단축어를 추가해 보세요."));
+        catalog.append(el2("div", "empty", q ? "검색 결과가 없습니다." : "새 단축어를 추가해 보세요."));
     }
     search.oninput = render;
     render();
-    const head = box("line spread", el("b", "lead", (v.all ? "전체 목록" : "내 단축어") + " " + entries.length), btn("새 단축어", () => edit(v), "main slim", "add"));
+    const head = box("line spread", el2("b", "lead", (v.all ? "전체 목록" : "내 단축어") + " " + entries.length), btn("새 단축어", () => edit(v), "main slim", "add"));
     const tools = box("line spread foot", box("actions", btn("내보내기", () => download(v), "slim", "download"), btn("가져오기", () => pick(v), "slim", "upload")), btn("", read, "sq", "reload", "다시 불러오기"));
-    const filters = box("line spread", el("span", "help", current() ? "이름을 누르면 입력창에 들어갑니다." : "채팅을 열면 바로 사용할 수 있어요."));
+    const filters = box("line spread", el2("span", "help", current() ? "이름을 누르면 입력창에 들어갑니다." : "채팅을 열면 바로 사용할 수 있어요."));
     if (list.length !== here.length || v.all)
       filters.append(btn(v.all ? "여기서 사용 가능" : "전체 관리", () => {
         v.all = !v.all;
@@ -1121,7 +1390,7 @@ function setup(ctx) {
       }, "soft slim"));
     const master = toggle("전체 디자인 " + (designs ? "켬" : "끔"), designs, () => write(v, list, designs ? "모두 원문으로 표시합니다. 개별 설정은 유지됩니다." : "단축어마다 선택한 디자인을 적용합니다.", !designs), "전체 디자인");
     const designBar = box("skin-bar", master, btn("디자인 예시", () => gallery(v), "slim", "eye"));
-    draw(v, "list", head, designBar, search, filters, catalog, tools, el("div", "help", place.chat ? "지금 이 채팅에서 쓸 수 있는 단축어만 내보냅니다." : "채팅을 열지 않으면 모든 채팅용 단축어만 내보냅니다."));
+    draw(v, "list", head, designBar, search, filters, catalog, tools, el2("div", "help", place.chat ? "지금 이 채팅에서 쓸 수 있는 단축어만 내보냅니다." : "채팅을 열지 않으면 모든 채팅용 단축어만 내보냅니다."));
     if (note)
       feedback(v, note);
   }
@@ -1144,7 +1413,7 @@ function setup(ctx) {
         row.append(btn("/" + match.alias + " 미리보기", () => {
           const v = open();
           preview(v, match, () => library(v));
-        }, "chip", "eye"), el("span", "hint", modes[match.mode]));
+        }, "chip", "eye"), el2("span", "hint", modes[match.mode]));
       } else if (!prefix) {
         for (const r of here.filter((it) => it.pin)) {
           const b = btn("/" + r.alias, () => applyDraft(r), "chip");
@@ -1157,11 +1426,11 @@ function setup(ctx) {
         if (found.length > 1 || !match)
           for (const it of found.slice(0, 8)) {
             const b = btn("/" + it.alias, () => applyDraft(it));
-            b.append(el("span", "tiny", it.note || modes[it.mode]));
+            b.append(el2("span", "tiny", it.note || modes[it.mode]));
             suggestions.append(b);
           }
         if (!found.length && here.length)
-          row.append(el("span", "hint", "일치하는 단축어 없음"));
+          row.append(el2("span", "hint", "일치하는 단축어 없음"));
       }
       wrap.replaceChildren(row, suggestions);
     }
@@ -1173,7 +1442,7 @@ function setup(ctx) {
   const action = ctx.ui.registerInputBarAction({ id: "shortcuts", label: "내 단축어", iconSvg: bolt, externallyInvocable: false });
   cleanups.push(action.onClick(() => open()), () => action.destroy(), () => tab.destroy());
   cleanups.push(ctx.ui.registerDomDecorator({ mount: "chat_composer_above", render(root) {
-    const wrap = el("div", "lsq strip");
+    const wrap = el2("div", "lsq strip");
     root.append(wrap);
     bars.add(wrap);
     refreshBars();
