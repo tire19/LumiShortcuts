@@ -224,7 +224,10 @@ var lookStyle = `
 .lsq .look-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .lsq .look-bar button{background:var(--q-soft);color:var(--q-accent);min-height:28px}
 .lsq.lsc-look{padding:4px 0;display:grid;gap:7px;width:100%}
-[data-spindle-mount="message_body_before"]:has(.lsc-look[data-view="styled"]) ~ [data-component="MessageContent"]:not([data-message-streaming],[data-display-pending]){display:none!important}
+[data-spindle-mount="message_body_before"]:has(.lsc-look[data-view="styled"]) ~ [data-component="MessageContent"]:not([data-display-pending]){display:none!important}
+.lsq .look-bar .tiny{overflow-wrap:anywhere}
+.lsq .look-bar .slim{flex-shrink:0}
+.lsq .look-live{color:var(--q-accent);font-size:.93em;font-weight:600}
 .lsq .look-card{--ink:#eaf2ff;--soft:#9fb2cc;--ground:#141f31;--edge:#adcdff26;--accent:#8ecbff;--pad:clamp(13px,3.4cqw,21px);width:100%;border:1px solid var(--edge);border-radius:15px;overflow:hidden;background:var(--ground);color:var(--ink);font-size:1em;line-height:1.7;letter-spacing:-.01em;overflow-wrap:anywhere;white-space:normal;container:look / inline-size;isolation:isolate;box-shadow:0 3px 12px #00000012}
 .lsq .look-head{display:flex;align-items:center;flex-wrap:wrap;position:relative;column-gap:10px;row-gap:7px;padding:16px var(--pad);border-bottom:1px solid var(--edge)}
 .lsq .look-brand{display:flex;gap:8px;align-items:center;font-size:1.18em;line-height:1.3;font-weight:740;letter-spacing:-.025em}
@@ -343,14 +346,18 @@ function boardTheme() {
   paint(sw);
   return sw;
 }
-var clean2 = (line) => line.replace(/^#{1,6}\s+/, "").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
+var clean2 = (line) => line.replace(/^#{1,6}\s+/, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\x60([^\x60]+)\x60/g, "$1").trim();
 function splitPosts(text) {
   const before = [], posts = [];
-  let cur;
+  let cur, branchList = false;
   for (const src of text.split(/\r?\n/)) {
-    const raw = src.trim(), t = clean2(raw);
-    if (!t || /^([-_=━─])\1{2,}$/.test(t))
+    const raw = src.trim(), t = clean2(raw).replace(/^[-*•]\s+(?=\[[^\]]+\]\s*.+\[\d+\]$)/, "");
+    if (!t || /^([-_=━─═])\1{2,}$/.test(t) || /^(?:\x60{3,}|~{3,})[\w-]*$/.test(t))
       continue;
+    if (!cur && /^(?:\[|【)[^\]】]*(?:갤러리|게시판|커뮤니티)[^\]】]*(?:\]|】)$/.test(t)) {
+      before.push(t);
+      continue;
+    }
     const headline = /^#{1,6}\s/.test(raw) || /^\*\*[^*]+\*\*$/.test(raw);
     const titled = /^(?:\d{1,3}[.)]\s*)?(?:\[[^\]]{1,16}\]|제목\s*[:：])/.test(t);
     const postCount = /(?:\[\d+\]|\(\d+\)|💬\s*\d+)$/.test(t);
@@ -360,11 +367,12 @@ function splitPosts(text) {
       continue;
     }
     const meta = /^(?:작성자|글쓴이|닉네임|조회수?|추천수?|작성일|👤|🕒|📅)\s*[:：\s|·\d]|(?:조회수?|추천수?)\s*[:：]?\s*[\d,]+/u.test(t);
-    const isReply = /^(?:ㄴ|↳|⤷|>|└|┗|[-•]\s*)|^[^:：]{1,28}[:：]\s+/.test(t);
+    const isReply = /^(?:ㄴ|↳|⤷|>|└|┗|[-•*]\s*)|^[^:：]{1,28}[:：]\s+/.test(t);
     if (!meta && !section && (!isReply && (!cur || titled || headline || postCount) || /^제목\s*[:：]/.test(t) || titled && postCount)) {
       const title = t.replace(/^제목\s*[:：]\s*/, "");
-      const key = (s) => s.replace(/^\d{1,3}[.)]\s*/, "").replace(/\s*(?:\[\d+\]|\(\d+\)|💬\s*\d+)$/, "").trim();
+      const key = (s) => s.replace(/^\d{1,3}[.)]\s*/, "").replace(/\s*(?:\[\d+\]|\(\d+\)|💬\s*\d+)$/, "").replace(/\s+/g, "");
       const prior = posts.find((p) => !p.rows.length && !p.meta.length && key(p.title) === key(title));
+      branchList = false;
       if (prior) {
         cur = prior;
         continue;
@@ -385,8 +393,11 @@ function splitPosts(text) {
       if (!/^(?:조회|추천|작성일|\d{1,2}:\d{2})/.test(parts[0]))
         cur.who = parts[0].replace(/^(?:👤|작성자|글쓴이|닉네임)\s*[:：]?\s*/u, "").split(/\s+(?:조회|추천)/)[0] || cur.who;
       cur.time = parts.find((x) => /전$|\d:\d{2}|\d{2}[./]\d{2}/.test(x) && !/조회|추천/.test(x)) || cur.time;
-    } else
-      cur.rows.push(t);
+    } else {
+      if (/^ㄴ\s/.test(t) && /^(?:💬\s*)?\[?(?:댓글|덧글)/.test(cur.rows.at(-1) || ""))
+        branchList = true;
+      cur.rows.push(branchList && /^ㄴ\s/.test(src) ? t.replace(/^ㄴ\s+/, "") : t);
+    }
   }
   return { before, posts };
 }
@@ -400,7 +411,7 @@ function subject(s) {
     h.append(el("lsg-count", parts[3], "span"));
   return h;
 }
-function detail(p) {
+function detail(p, collapsed = false) {
   const post = el("look-thread"), head = el("lsg-title"), body = el("lsg-copy"), comments = el("lsg-comments");
   const tones = new Map;
   head.append(subject(p.title));
@@ -435,6 +446,7 @@ function detail(p) {
       toggle.textContent = comments.hidden ? "펼치기 ▾" : "접기 ▴";
       toggle.setAttribute("aria-expanded", String(!comments.hidden));
     };
+    comments.hidden = collapsed;
     const line = el("lsg-commentline");
     const toggle = button("", "lsg-toggle", () => {
       comments.hidden = !comments.hidden;
@@ -448,56 +460,132 @@ function detail(p) {
   }
   return post;
 }
+var galleries = new WeakMap;
+function refreshForum(panel, text) {
+  galleries.get(panel)?.(text);
+}
 function forum(topic, text) {
   const panel = el("look-card look-forum"), brand = el("lsg-brand"), logo = el("lsg-logo", "Lumi"), heading = el("lsg-heading");
-  const title = topic.trim() || "자유";
-  heading.append(el("look-topic", title, "span"));
-  if (!/갤러리$/.test(title))
-    heading.append(document.createTextNode(" 갤러리"));
+  const name = el("look-topic", topic.trim() || "자유", "span"), suffix = document.createTextNode("");
+  heading.append(name, suffix);
   brand.append(logo, heading, boardTheme());
   panel.append(brand);
   paint(panel);
-  if (!text)
-    return panel;
-  const { before, posts } = splitPosts(text);
-  if (!posts.length && !before.length)
-    return panel;
-  const wrap = el("look-body"), nav = el("lsg-nav"), feed = el("lsg-feed"), rows = el("lsg-rows");
-  if (before.length)
-    wrap.append(el("lsg-intro", before.join(`
-`)));
-  if (posts.length) {
-    let setMode = function(mode) {
-      rows.hidden = mode !== -2;
-      feed.hidden = !rows.hidden;
-      tabs[0].setAttribute("aria-pressed", String(mode === -1));
-      tabs[1].setAttribute("aria-pressed", String(mode === -2));
-      details.forEach((post, i) => post.hidden = mode >= 0 && mode !== i);
-      status.textContent = mode >= 0 ? mode + 1 + " / " + posts.length : "게시글 " + posts.length + "개";
-      if (mode >= 0)
-        details[mode].querySelector(".lsg-title")?.setAttribute("tabindex", "-1");
-    };
-    const tabs = [button("전체글", "lsg-tab", () => setMode(-1)), button("목록", "lsg-tab", () => setMode(-2))];
-    const status = el("lsg-status");
-    nav.append(...tabs, status);
-    const cols = el("lsg-cols");
-    for (const label of ["번호", "제목", "글쓴이", "작성일", "조회", "추천"])
-      cols.append(el("", label));
-    rows.append(cols);
-    const details = posts.map(detail);
-    posts.forEach((p, i) => {
-      const row = button("", "lsg-row", () => {
-        setMode(i);
-        details[i].querySelector(".lsg-title")?.focus({ preventScroll: true });
-      });
-      row.append(el("lsg-no", String(i + 1)), subject(p.title), el("lsg-author", p.who || "—"), el("", p.time || "—"), el("", p.views || "—"), el("lsg-up", p.up || "—"));
-      rows.append(row);
+  const wrap = el("look-body"), intro = el("lsg-intro"), nav = el("lsg-nav"), feed = el("lsg-feed"), rows = el("lsg-rows");
+  const tabs = [button("전체글", "lsg-tab", () => setMode(-1)), button("목록", "lsg-tab", () => setMode(-2))];
+  const status = el("lsg-status"), cols = el("lsg-cols");
+  nav.append(...tabs, status);
+  for (const label of ["번호", "제목", "글쓴이", "작성일", "조회", "추천"])
+    cols.append(el("", label));
+  rows.append(cols);
+  const entries = [];
+  let mode = -1;
+  function setMode(next) {
+    mode = next >= entries.length ? -1 : next;
+    rows.hidden = mode !== -2;
+    feed.hidden = !rows.hidden;
+    tabs[0].setAttribute("aria-pressed", String(mode === -1));
+    tabs[1].setAttribute("aria-pressed", String(mode === -2));
+    entries.forEach(({ post }, i) => {
+      post.hidden = mode >= 0 && mode !== i;
     });
-    feed.append(...details);
-    wrap.append(nav, rows, feed);
-    setMode(-1);
+    const label = mode >= 0 ? mode + 1 + " / " + entries.length : "게시글 " + entries.length + "개";
+    if (status.textContent !== label)
+      status.textContent = label;
+    if (mode >= 0)
+      entries[mode].post.querySelector(".lsg-title")?.setAttribute("tabindex", "-1");
   }
-  panel.append(wrap);
+  function update(next) {
+    const { before, posts } = splitPosts(next);
+    const found = before[0]?.match(/^(?:\[|【)([^\]】]{1,64}갤러리(?:\s*\([^)]*\))?)(?:\]|】)$/)?.[1]?.trim();
+    const title = topic.trim() || found || "자유";
+    const tag = /갤러리(?:\s*\([^)]*\))?$/.test(title) ? "" : " 갤러리";
+    if (name.textContent !== title)
+      name.textContent = title;
+    if (suffix.data !== tag)
+      suffix.data = tag;
+    if (found === title + tag && posts.length)
+      before.shift();
+    if (!before.length && !posts.length) {
+      wrap.remove();
+      return;
+    }
+    if (!wrap.parentNode)
+      panel.append(wrap);
+    if (before.length) {
+      const label = before.join(`
+`);
+      if (intro.textContent !== label)
+        intro.textContent = label;
+      if (!intro.parentNode)
+        wrap.prepend(intro);
+    } else
+      intro.remove();
+    while (entries.length > posts.length) {
+      const prev = entries.pop();
+      prev.row.remove();
+      prev.post.remove();
+    }
+    if (!posts.length) {
+      nav.remove();
+      feed.remove();
+      rows.remove();
+      mode = -1;
+      return;
+    }
+    if (!nav.parentNode)
+      wrap.append(nav, rows, feed);
+    posts.forEach((p, i) => {
+      const old = entries[i], sig = JSON.stringify(p);
+      if (old?.sig === sig)
+        return;
+      const summary = JSON.stringify([p.title, p.who, p.time, p.views, p.up]);
+      const row = old?.row ?? button("", "lsg-row", () => {
+        setMode(i);
+        entries[i]?.post.querySelector(".lsg-title")?.focus({ preventScroll: true });
+      });
+      if (summary !== old?.summary) {
+        row.replaceChildren(el("lsg-no", String(i + 1)), subject(p.title), el("lsg-author", p.who || "—"), el("", p.time || "—"), el("", p.views || "—"), el("lsg-up", p.up || "—"));
+      }
+      let post = detail(p, !!old?.post.querySelector(".lsg-comments[hidden]"));
+      if (old) {
+        const line = old.post.querySelector(".lsg-commentline"), fresh = post.querySelector(".lsg-commentline");
+        if (line && fresh) {
+          for (let n = 0;n < 2; n++)
+            if (line.children[n].textContent !== fresh.children[n].textContent)
+              line.children[n].textContent = fresh.children[n].textContent;
+          const oldComments = old.post.querySelector(".lsg-comments"), newComments = post.querySelector(".lsg-comments");
+          while (oldComments.childElementCount > newComments.childElementCount)
+            oldComments.lastElementChild.remove();
+          Array.from(newComments.children).forEach((reply, j) => {
+            const previous = oldComments.children[j];
+            if (!previous)
+              oldComments.append(reply);
+            else if (!previous.isEqualNode(reply))
+              previous.replaceWith(reply);
+          });
+          for (const cls of [".lsg-title", ".lsg-copy"]) {
+            const prior = old.post.querySelector(cls), next = post.querySelector(cls);
+            if (!next)
+              prior?.remove();
+            else if (!prior)
+              line.before(next);
+            else if (!prior.isEqualNode(next))
+              prior.replaceWith(next);
+          }
+          post = old.post;
+        } else
+          old.post.replaceWith(post);
+      } else {
+        rows.append(row);
+        feed.append(post);
+      }
+      entries[i] = { sig, summary, row, post };
+    });
+    setMode(mode);
+  }
+  galleries.set(panel, update);
+  update(text);
   return panel;
 }
 var boardStyle = `
@@ -745,8 +833,19 @@ var anchor = '[data-spindle-mount="message_body_before"]';
 function displayedText(node) {
   if (typeof CSS !== "undefined" && !CSS.supports("selector(:has(*))"))
     return "";
-  if (node.querySelector('img,video,audio,iframe,canvas,object,svg,math,table,button,a,input,textarea,select,details,mark,[data-spindle-message-widget-host],[data-lumiverse-html-island],[data-lumiverse-regex-action],[data-long-message-toggle],[hidden],[aria-hidden="true"]'))
-    return "";
+  const skip = new Set;
+  for (const copy of node.querySelectorAll("button[data-code-copy]")) {
+    const header = copy.parentElement;
+    if (header?.nextElementSibling?.matches("pre") && header.nextElementSibling.querySelector(":scope > code"))
+      skip.add(header);
+  }
+  for (const toggle of node.querySelectorAll(":scope > button[data-long-message-toggle]"))
+    skip.add(toggle);
+  const rich = 'img,video,audio,iframe,canvas,object,svg,math,table,button,a,input,textarea,select,details,mark,[data-spindle-message-widget-host],[data-lumiverse-html-island],[data-lumiverse-regex-action],[hidden],[aria-hidden="true"]';
+  for (const control of node.querySelectorAll(rich)) {
+    if (!Array.from(skip).some((root) => root.contains(control)))
+      return "";
+  }
   let text = "";
   const walk = (n) => {
     if (n.nodeType === 3) {
@@ -756,9 +855,9 @@ function displayedText(node) {
     if (n.nodeType !== 1)
       return;
     const e = n;
-    if (/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(e.tagName) || e.style.display === "none")
+    if (skip.has(e) || /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(e.tagName) || e.style.display === "none")
       return;
-    if (e !== node && e.classList.length && typeof getComputedStyle === "function") {
+    if (e !== node && (e.classList.length || e.hasAttribute("style")) && typeof getComputedStyle === "function") {
       const style = getComputedStyle(e);
       if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")
         return;
@@ -793,50 +892,82 @@ function displayedText(node) {
 `).length <= 500 ? text : "";
 }
 function installLooks(ctx, options) {
-  const mounted = new Set;
-  const plain = new Set;
+  const mounted = new Set, plain = new Set;
   let queued = 0, stopped = false;
   if (!ctx.messages?.listMessageIds || !ctx.messages?.getContent)
     return { refresh: () => {}, destroy: () => {} };
   function clear(x) {
-    if (x.out) {
-      x.out.remove();
-      x.out = null;
-      x.sig = "";
+    if (x.timer) {
+      clearTimeout(x.timer);
+      x.timer = 0;
     }
+    x.out?.remove();
+    x.out = x.art = x.badge = null;
+    x.key = x.body = "";
+    x.nextFrame = 0;
   }
-  function render(x, r, topic, content) {
-    const isPlain = plain.has(x.id);
-    const body = displayedText(content);
-    const sig = JSON.stringify([r.skin, topic, body, isPlain]);
-    if (x.sig === sig && x.out?.isConnected)
-      return;
-    const out = div("lsq lsc-look");
-    const control = element("button", "slim", isPlain ? "디자인 보기" : "원문 보기");
-    control.type = "button";
-    control.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (isPlain)
-        plain.delete(x.id);
-      else {
-        if (plain.size >= 300)
-          plain.delete(plain.values().next().value);
-        plain.add(x.id);
-      }
-      refresh();
-    });
-    out.append(add(div("look-bar"), span("tiny", "/" + r.alias + " · " + (isPlain ? "원문" : skins[r.skin])), control));
-    if (!isPlain) {
-      const art = artwork(r.skin, topic, body);
-      out.append(art);
-      if (body && art.querySelector(".look-body"))
-        out.dataset.view = "styled";
-      else
-        out.dataset.view = "native";
+  function render(x, r, topic, content, slot, streaming) {
+    const isPlain = plain.has(slot);
+    const signature = JSON.stringify([slot, r.skin, r.alias, topic, isPlain]);
+    if (signature !== x.key || !x.out?.isConnected) {
+      clear(x);
+      const out = div("lsq lsc-look");
+      const control = element("button", "slim", isPlain ? "디자인 보기" : "원문 보기");
+      control.type = "button";
+      control.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isPlain)
+          plain.delete(slot);
+        else {
+          if (plain.size >= 300)
+            plain.delete(plain.values().next().value);
+          plain.add(slot);
+        }
+        refresh();
+      });
+      const label = span("tiny", "/" + r.alias + " · " + (isPlain ? "원문" : skins[r.skin]));
+      x.badge = span("look-live", " · 출력 중");
+      label.append(x.badge);
+      out.append(add(div("look-bar"), label, control));
+      out.dataset.view = "native";
+      x.host.replaceChildren(out);
+      x.out = out;
+      x.key = signature;
     }
-    x.host.replaceChildren(out);
-    x.out = out;
-    x.sig = sig;
+    x.badge.hidden = !streaming;
+    if (isPlain)
+      return;
+    if (streaming && x.art && performance.now() < x.nextFrame) {
+      if (!x.timer)
+        x.timer = setTimeout(() => {
+          x.timer = 0;
+          refresh(x);
+        }, Math.max(1, x.nextFrame - performance.now()));
+      return;
+    }
+    if (x.timer) {
+      clearTimeout(x.timer);
+      x.timer = 0;
+    }
+    const body = displayedText(content);
+    x.nextFrame = streaming ? performance.now() + 60 : 0;
+    if (x.body === body)
+      return;
+    if (!body) {
+      x.art?.remove();
+      x.art = null;
+    } else if (x.art && r.skin === "forum") {
+      refreshForum(x.art, body);
+    } else {
+      const art = artwork(r.skin, topic, body);
+      if (x.art)
+        x.art.replaceWith(art);
+      else
+        x.out.append(art);
+      x.art = art;
+    }
+    x.body = body;
+    x.out.dataset.view = x.art?.querySelector(".look-body") ? "styled" : "native";
   }
   function flush() {
     queued = 0;
@@ -854,17 +985,19 @@ function installLooks(ctx, options) {
       const parts = new Map;
       for (const x of mounted)
         if (x.card.isConnected)
-          parts.set(x.id, x.card.dataset.part);
-      let history;
+          parts.set(x.card.dataset.messageId, x.card.dataset.part);
       for (const x of mounted) {
+        if (!x.dirty)
+          continue;
+        x.dirty = false;
         try {
-          const i = indices.get(x.id);
-          if (!i || x.card.dataset.part !== "character" || !x.host.isConnected) {
+          const part = x.card.dataset.part;
+          const i = indices.get(x.card.dataset.messageId);
+          if (!i || part !== "character" && part !== "streaming" || !x.host.isConnected) {
             clear(x);
             continue;
           }
-          const prev = ids[i - 1];
-          const role = parts.get(prev);
+          const prev = ids[i - 1], role = parts.get(prev);
           if (role && role !== "user") {
             clear(x);
             continue;
@@ -880,19 +1013,20 @@ function installLooks(ctx, options) {
               clear(x);
               continue;
             }
-            history ??= new Map(ctx.messages.getRecent(200).map((m) => [m.id, m]));
-            const msg = history.get(prev);
+            const msg = ctx.messages.getRecent(ids.length - i + 1).find((m) => m.id === prev);
             if (!msg?.is_user || msg.chat_id !== opt.chat) {
               clear(x);
               continue;
             }
           }
           const content = x.parent.querySelector(":scope > " + native);
-          if (!content || content.matches("[data-message-streaming],[data-display-pending]")) {
+          if (!content) {
             clear(x);
             continue;
           }
-          render(x, r, cmd.topic, content);
+          if (content.hasAttribute("data-display-pending") || x.row?.hasAttribute("data-message-row-measuring"))
+            continue;
+          render(x, r, cmd.topic, content, JSON.stringify([opt.chat, prev]), part === "streaming" || content.hasAttribute("data-message-streaming"));
         } catch {
           clear(x);
         }
@@ -901,31 +1035,41 @@ function installLooks(ctx, options) {
       mounted.forEach(clear);
     }
   }
-  function refresh() {
-    if (!stopped && !queued && mounted.size)
+  function refresh(target) {
+    if (stopped)
+      return;
+    if (target && mounted.has(target))
+      target.dirty = true;
+    else
+      for (const x of mounted)
+        x.dirty = true;
+    if (!queued && mounted.size)
       queued = requestAnimationFrame(flush);
   }
   const off = ctx.ui.registerDomDecorator({ mount: "message_body_before", render(host, c) {
     const point = c.node || host.closest(anchor);
     const card = point?.closest(bubble);
     const parent = point?.parentElement;
-    const id = card?.dataset.messageId;
-    if (!id || !parent)
+    if (!card?.dataset.messageId || !parent)
       return;
-    const x = { host, card, parent, id, out: null, sig: "" };
+    const row = card.closest("[data-virtual-index]");
+    const x = { host, card, parent, row, dirty: true, timer: 0, nextFrame: 0 };
     mounted.add(x);
     const observer = new MutationObserver((changes) => {
-      if (card.dataset.part === "streaming" && !x.out)
-        return;
       for (const ch of changes) {
         const t = ch.target.nodeType === 1 ? ch.target : ch.target.parentElement;
-        if (t === card || t === parent || t?.closest(native)) {
-          refresh();
+        if (t === card || t === parent || t === row || t?.closest(native)) {
+          if (card.dataset.part === "user" || ch.attributeName === "data-message-id")
+            refresh();
+          else
+            refresh(x);
           break;
         }
       }
     });
-    observer.observe(card, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-part", "data-display-pending", "data-message-streaming"] });
+    observer.observe(card, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["data-part", "data-message-id", "data-display-pending", "data-message-streaming"] });
+    if (row)
+      observer.observe(row, { attributes: true, attributeFilter: ["data-message-row-measuring"] });
     refresh();
     return () => {
       observer.disconnect();
